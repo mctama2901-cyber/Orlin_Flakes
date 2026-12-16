@@ -1,0 +1,9 @@
+<?php
+require __DIR__.'/config/database.php';require __DIR__.'/includes/auth.php';require_login();$id=(int)($_GET['id']??0);
+$s=$pdo->prepare('SELECT * FROM customers WHERE id=?');$s->execute([$id]);$customer=$s->fetch();if(!$customer){$_SESSION['flash']='Pelanggan tidak ditemukan.';header('Location: customers.php');exit;}
+$pageTitle='Riwayat Pesanan Pelanggan';
+$s=$pdo->prepare('SELECT o.*,GROUP_CONCAT(CONCAT(p.name," (",od.quantity," ",p.unit,")") SEPARATOR ", ") product_names FROM orders o LEFT JOIN order_details od ON od.order_id=o.id LEFT JOIN products p ON p.id=od.product_id WHERE o.customer_id=? GROUP BY o.id ORDER BY o.id DESC');$s->execute([$id]);$rows=$s->fetchAll();
+require __DIR__.'/includes/header.php';?>
+<div class="panel"><div class="panel-head"><h2><?=htmlspecialchars($customer['name'])?></h2><a class="btn secondary" href="customers.php">Kembali</a></div><p><?=htmlspecialchars($customer['phone'])?> · <?=htmlspecialchars($customer['email']??'-')?></p><p><?=htmlspecialchars($customer['address']??'-')?></p></div>
+<div class="panel"><div class="panel-head"><h2>Riwayat Pesanan</h2></div><div class="table-wrap"><table><thead><tr><th>Kode</th><th>Tanggal</th><th>Produk</th><th>Total</th><th>Status</th></tr></thead><tbody><?php if(!$rows):?><tr><td colspan="5" class="empty">Pelanggan belum memiliki pesanan.</td></tr><?php endif;foreach($rows as $r):?><tr><td><?=htmlspecialchars($r['order_code'])?></td><td><?=htmlspecialchars($r['order_date'])?></td><td><?=htmlspecialchars($r['product_names']??'-')?></td><td>Rp <?=number_format((float)$r['total'],0,',','.')?></td><td><?=htmlspecialchars($r['order_status'])?></td></tr><?php endforeach;?></tbody></table></div></div>
+<?php require __DIR__.'/includes/footer.php';?>

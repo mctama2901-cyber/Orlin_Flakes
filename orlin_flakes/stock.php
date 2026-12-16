@@ -1,0 +1,22 @@
+<?php
+require __DIR__.'/config/database.php';require __DIR__.'/includes/auth.php';require_login();$pageTitle='Manajemen Stok';
+function stk_done($m){$_SESSION['flash']=$m;header('Location: stock.php');exit;}
+if($_SERVER['REQUEST_METHOD']==='POST'){
+ $pid=(int)($_POST['product_id']??0);$qty=(int)($_POST['quantity']??0);$type=$_POST['type']??'masuk';$desc=trim($_POST['description']??'');
+ if(!$pid||$qty<1||!in_array($type,['masuk','keluar','penyesuaian'],true))stk_done('Produk, jumlah, atau jenis pergerakan tidak valid.');
+ try{$pdo->beginTransaction();$s=$pdo->prepare('SELECT stock FROM products WHERE id=? FOR UPDATE');$s->execute([$pid]);$p=$s->fetch();if(!$p)throw new Exception('Produk tidak ditemukan.');
+  $new=$type==='masuk'?(int)$p['stock']+$qty:($type==='keluar'?(int)$p['stock']-$qty:$qty);
+  if($new<0)throw new Exception('Stok tidak boleh negatif.');
+  $s=$pdo->prepare('UPDATE products SET stock=?,status=IF(status="nonaktif","nonaktif",IF(? > 0,"tersedia","habis")) WHERE id=?');$s->execute([$new,$new,$pid]);
+  $s=$pdo->prepare('INSERT INTO stock_movements(product_id,type,quantity,description,user_id) VALUES(?,?,?,?,?)');$s->execute([$pid,$type,$qty,$desc,$_SESSION['user_id']??null]);$pdo->commit();stk_done('Stok diperbarui.');
+ }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();stk_done('Gagal memperbarui stok: '.$e->getMessage());}
+}
+$products=$pdo->query('SELECT id,name,stock,min_stock,unit FROM products ORDER BY name')->fetchAll();
+$rows=$pdo->query('SELECT sm.*,p.name product_name,u.name user_name FROM stock_movements sm LEFT JOIN products p ON p.id=sm.product_id LEFT JOIN users u ON u.id=sm.user_id ORDER BY sm.id DESC LIMIT 200')->fetchAll();
+$low=$pdo->query('SELECT * FROM products WHERE stock<=min_stock AND status<>"nonaktif" ORDER BY stock ASC')->fetchAll();
+require __DIR__.'/includes/header.php';?>
+<div class="stats"><div class="stat"><div class="label">Produk dengan Stok Menipis</div><div class="value"><?=count($low)?></div><div class="hint">Stok sama dengan/di bawah batas minimum</div></div></div>
+<div class="panel"><div class="panel-head"><h2>Catat Pergerakan Stok</h2></div><form method="post"><div class="form-grid"><div class="field"><label>Produk *</label><select name="product_id" required><option value="">Pilih produk</option><?php foreach($products as $p):?><option value="<?=$p['id']?>"><?=htmlspecialchars($p['name'].' — stok '.$p['stock'].' '.$p['unit'])?></option><?php endforeach;?></select></div><div class="field"><label>Jenis pergerakan *</label><select name="type"><option value="masuk">Stok masuk (+)</option><option value="keluar">Stok keluar (-)</option><option value="penyesuaian">Penyesuaian (jumlah akhir)</option></select></div><div class="field"><label>Jumlah *</label><input type="number" name="quantity" min="1" required></div><div class="field"><label>Keterangan</label><input name="description"></div></div><p><button class="btn">Simpan Perubahan Stok</button></p></form></div>
+<div class="panel"><div class="panel-head"><h2>Peringatan Stok Habis / Menipis</h2></div><div class="table-wrap"><table><thead><tr><th>Produk</th><th>Stok</th><th>Minimum</th><th>Status</th></tr></thead><tbody><?php if(!$low):?><tr><td colspan="4" class="empty">Semua stok di atas batas minimum.</td></tr><?php endif;foreach($low as $p):?><tr><td><?=htmlspecialchars($p['name'])?></td><td><?= (int)$p['stock'].' '.htmlspecialchars($p['unit'])?></td><td><?= (int)$p['min_stock']?></td><td><span class="badge orange"><?=$p['stock']<=0?'Habis':'Menipis'?></span></td></tr><?php endforeach;?></tbody></table></div></div>
+<div class="panel"><div class="panel-head"><h2>Riwayat Pergerakan Stok</h2></div><div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Produk</th><th>Jenis</th><th>Jumlah</th><th>Keterangan</th><th>Petugas</th></tr></thead><tbody><?php if(!$rows):?><tr><td colspan="6" class="empty">Belum ada pergerakan stok tercatat.</td></tr><?php endif;foreach($rows as $r):?><tr><td><?=htmlspecialchars($r['created_at'])?></td><td><?=htmlspecialchars($r['product_name']??'-')?></td><td><?=htmlspecialchars($r['type'])?></td><td><?=number_format((float)$r['quantity'],2,',','.')?></td><td><?=htmlspecialchars($r['description']??'-')?></td><td><?=htmlspecialchars($r['user_name']??'-')?></td></tr><?php endforeach;?></tbody></table></div></div>
+<?php require __DIR__.'/includes/footer.php';?>

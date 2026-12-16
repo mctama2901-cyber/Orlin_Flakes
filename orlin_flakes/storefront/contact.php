@@ -1,0 +1,13 @@
+<?php
+require __DIR__.'/bootstrap.php';
+$sent=false;$error='';
+if($_SERVER['REQUEST_METHOD']==='POST'){
+ $name=trim($_POST['name']??'');$email=trim($_POST['email']??'');$phone=trim($_POST['phone']??'');$message=trim($_POST['message']??'');
+ if($name===''||!filter_var($email,FILTER_VALIDATE_EMAIL)||$message==='')$error='Lengkapi nama, email, dan pesan dengan benar.';
+ else try{
+  $match=$pdo->prepare('SELECT id FROM customers WHERE LOWER(email)=LOWER(?) OR (?<>\'\' AND phone=?) LIMIT 1');$match->execute([$email,$phone,$phone]);$customer=$match->fetchColumn();
+  $ins=$pdo->prepare("INSERT INTO contact_messages(customer_id,name,email,phone,message,status) VALUES(?,?,?,?,?,'baru')");$ins->execute([$customer?:null,$name,$email,$phone?:null,$message]);$sent=true;
+ }catch(Throwable $e){$error='Pesan belum berhasil disimpan. Pastikan pembaruan database sudah diterapkan, lalu coba lagi.';}
+}
+$site=site_settings($pdo);page_start('Kontak Kami');?>
+<div class="page-wrap"><span class="eyebrow">Ada yang ingin ditanyakan?</span><h1 class="page-title">Mari bicarakan pilihanmu.</h1><p class="page-intro">Tanyakan ketersediaan produk, detail sajian, atau pilihan pengiriman.</p><div class="contact-band" style="padding:0"><form class="form-card" method="post"><h2>Form kontak</h2><?php if($sent):?><div class="notice">Terima kasih, pesanmu sudah terkirim dan tercatat. Admin akan meninjau pesanmu.</div><?php elseif($error):?><div class="notice error"><?=e($error)?></div><?php endif;?><div class="stack"><div class="field"><label>Nama</label><input name="name" required value="<?=e($_POST['name']??'')?>"></div><div class="field"><label>Email</label><input type="email" name="email" required value="<?=e($_POST['email']??'')?>"></div><div class="field"><label>Nomor WhatsApp (opsional)</label><input name="phone" value="<?=e($_POST['phone']??'')?>"></div><div class="field"><label>Pesan</label><textarea name="message" rows="5" required><?=e($_POST['message']??'')?></textarea></div><button class="btn">Kirim Pesan →</button></div></form><div><h2 class="section-title">Kami siap membantu.</h2><p class="muted">Silakan hubungi toko melalui informasi kontak resmi yang dikelola admin.</p><div class="panel"><b>Alamat</b><p class="muted"><?=e($site['contact_address'])?></p><b>Nomor telepon</b><p class="muted"><a href="tel:<?=e($site['contact_phone'])?>"><?=e($site['contact_phone'])?></a></p><b>Email</b><p class="muted"><a href="mailto:<?=e($site['contact_email'])?>"><?=e($site['contact_email'])?></a></p></div><h3>Lokasi</h3><?php if(!empty($site['map_url'])):?><p><a class="btn secondary" href="<?=e($site['map_url'])?>" target="_blank" rel="noopener">Buka peta lokasi →</a></p><?php endif;?></div></div></div><?php page_end();?>
